@@ -7,6 +7,7 @@
 #include <netinet/in.h>
 #include <arpa/inet.h>
 #include <unistd.h>
+#include <string.h>
 
 int createTCPIPv4Socket();
 struct sockaddr_in *createIPv4Address(const char *ip_address, int port);

@@ -6,9 +6,15 @@ struct sockaddr_in *createIPv4Address(const char *ip_address, int port) {
         perror("malloc failed");
         return NULL;
     }
+
     address->sin_family = AF_INET;
     address->sin_port = htons(port);
-    inet_pton(AF_INET, ip_address, &address->sin_addr.s_addr);
+
+    if (strlen(ip_address) == 0) {
+        address->sin_addr.s_addr = INADDR_ANY;
+    } else {
+        inet_pton(AF_INET, ip_address, &address->sin_addr.s_addr);
+    }
     return address;
 }
 
