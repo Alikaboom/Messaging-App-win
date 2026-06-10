@@ -9,5 +9,9 @@ int main() {
     // Connecting to the server with retry mechanism
     connectSocketWithRetry(socketfd, address);
 
+    //Wrapping up
+    closeSocket(socketfd);
+    freeAddress(address);
+    
     return 0;
 }

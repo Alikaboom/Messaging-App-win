@@ -31,3 +31,13 @@ void connectSocketWithRetry(int socketfd, struct sockaddr_in *address) {
     }
     printf("Connected to server successfully\n");    
 }
+
+void closeSocket(int socketfd) {
+    if (close(socketfd) < 0) {
+        perror("close failed");
+    }
+}
+
+void freeAddress(struct sockaddr_in *address) {
+    free(address);
+}
