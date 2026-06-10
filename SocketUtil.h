@@ -9,10 +9,16 @@
 #include <unistd.h>
 #include <string.h>
 
+// General socket utility functions
 int createTCPIPv4Socket();
-struct sockaddr_in *createIPv4Address(const char *ip_address, int port);
-void connectSocketWithRetry(int socketfd, struct sockaddr_in *address);
 void closeSocket(int socketfd);
 void freeAddress(struct sockaddr_in *address);
-
+struct sockaddr_in *createIPv4Address(const char *ip_address, int port);
+// Client side function to connect to server with retry mechanism
+void connectSocketWithRetry(int socketfd, struct sockaddr_in *address);
+// Server side function to bind and listen with retry mechanism
+void bindSocketWithRetry(int serversocketfd, struct sockaddr_in *address);
+void listenWithRetry(int serversocketfd, int backlog);
+int acceptWithRetry(int serversocketfd, struct sockaddr_in *clientAddress, socklen_t *clientAddressLen);
+char* receiveMessage(int socketfd, size_t bufferSize);
 #endif // SOCKETUTIL_SOCKETUTIL_H

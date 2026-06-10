@@ -35,7 +35,7 @@ void connectSocketWithRetry(int socketfd, struct sockaddr_in *address) {
         printf("Retrying to connect to server...\n");
         result = connect(socketfd, (struct sockaddr *)address, sizeof(*address));
     }
-    printf("Connected to server successfully\n");    
+    printf("Connected to server successfully\n");  
 }
 
 void closeSocket(int socketfd) {
@@ -46,4 +46,56 @@ void closeSocket(int socketfd) {
 
 void freeAddress(struct sockaddr_in *address) {
     free(address);
+}
+
+void bindSocketWithRetry(int serversocketfd, struct sockaddr_in *address) {
+    int result = bind(serversocketfd, (struct sockaddr *)address, sizeof(*address));
+    while (result < 0)
+    {
+        perror("bind failed");
+        sleep(5);
+        printf("Retrying to bind the socket...\n");
+        result = bind(serversocketfd, (struct sockaddr *)address, sizeof(*address));
+    }
+}
+
+void listenWithRetry(int serversocketfd, int backlog) {
+    int result = listen(serversocketfd, backlog);
+    while (result < 0) {
+        perror("listen failed");
+        sleep(5);
+        printf("Retrying to listen on the socket...\n");
+        result = listen(serversocketfd, backlog);
+    }
+    printf("Listening for incoming connections...\n");
+}
+
+int acceptWithRetry(int serversocketfd, struct sockaddr_in *clientAddress, socklen_t *clientAddressLen) {
+    int clientSocketfd = accept(serversocketfd, (struct sockaddr *)clientAddress, clientAddressLen);
+    while (clientSocketfd < 0) {
+        perror("accept failed");
+        sleep(5);
+        printf("Retrying to accept incoming connection...\n");
+        clientSocketfd = accept(serversocketfd, (struct sockaddr *)clientAddress, clientAddressLen);
+    }
+    printf("Accepted a connection from client\n");
+    return clientSocketfd;
+}
+
+char* receiveMessage(int socketfd, size_t bufferSize) {
+    char* buffer = malloc(bufferSize);
+    if (!buffer) {
+        perror("malloc failed");
+        return NULL;
+    }
+
+    ssize_t bytesRead = recv(socketfd, buffer, bufferSize - 1, 0);
+    if (bytesRead < 0) {
+        perror("recv failed");
+        free(buffer);
+        return NULL;
+    }
+
+    buffer[bytesRead] = '\0'; // Null-terminate the received message
+    return buffer;
 }
