@@ -1,25 +1,4 @@
-#include <stdio.h>
-#include <stdlib.h>
-#include <sys/socket.h>
-#include <netinet/in.h>
-#include <arpa/inet.h>
-#include <unistd.h>
-
-int createTCPIPv4Socket();
-struct sockaddr_in *createIPv4Address(const char *ip_address, int port);
-void connectWithRetry(int socketfd, struct sockaddr_in *address);
-
-int main() {
-
-    // Create a socket
-    int socketfd = createTCPIPv4Socket();
-    // Define server address
-    struct sockaddr_in *address = createIPv4Address("142.250.188.46", 80);
-    // Connecting to the server with retry mechanism
-    connectSocketWithRetry(socketfd, address);
-
-    return 0;
-}
+#include "SocketUtil.h"
 
 struct sockaddr_in *createIPv4Address(const char *ip_address, int port) {
     struct sockaddr_in *address = malloc(sizeof(struct sockaddr_in));
