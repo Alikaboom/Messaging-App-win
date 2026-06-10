@@ -2,6 +2,7 @@
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
+#include <unistd.h>
 
 int main() {
 
@@ -17,9 +18,11 @@ int main() {
 
     // Connect to the server
     int result = connect(socketfd, (struct sockaddr *)&address, sizeof(address));
-    if (result < 0) {
-        printf("connect failed\n");
-        return 1;
+    while (result < 0) {
+        perror("connect failed");
+        sleep(5);
+        printf("Retrying to connect to server...\n");
+        result = connect(socketfd, (struct sockaddr *)&address, sizeof(address));
     }
     printf("Connected to server successfully\n");
     return 0;
