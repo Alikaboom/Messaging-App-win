@@ -16,15 +16,22 @@ int main() {
     socklen_t clientAddressLen = sizeof(clientAddress);
     int clientSocketfd = acceptWithRetry(serversocketfd, &clientAddress, &clientAddressLen);
 
-    char *buffer;
-    buffer = receiveMessage(clientSocketfd, 1024);
-    if (buffer) {
-        printf("Received message from client: %s\n", buffer);
-        free(buffer);
+    while(true) {
+        char *buffer = receiveMessage(clientSocketfd, 1024);
+        if (buffer && strlen(buffer) > 0) {
+            printf("Received message from client: %s", buffer);
+            free(buffer);
+        } else {
+            printf("Client disconnected or error occurred while receiving message\n");
+            free(buffer);
+            break;
+        }
     }
 
     // Wrapping up
     closeSocket(serversocketfd);
+    closeSocket(clientSocketfd);
+    shutdown(clientSocketfd, SHUT_RDWR);
     freeAddress(address);
 
     return 0;
