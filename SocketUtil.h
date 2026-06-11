@@ -21,20 +21,4 @@ struct sockaddr_in *createIPv4Address(const char *ip_address, int port);
 // Client side function to connect to server with retry mechanism
 void connectSocketWithRetry(int socketfd, struct sockaddr_in *address);
 
-
-
-// Server side function to bind and listen with retry mechanism
-void bindSocketWithRetry(int serversocketfd, struct sockaddr_in *address);
-void listenWithRetry(int serversocketfd, int backlog);
-int acceptWithRetry(int serversocketfd, struct sockaddr_in *clientAddress, socklen_t *clientAddressLen);
-char* receiveMessage(int socketfd, size_t bufferSize);
-struct AcceptedSocket {
-    int clientSocketfd;
-    struct sockaddr_in clientAddress;
-    int errorCode;
-    bool acceptedSuccessfully;
-    socklen_t clientAddressLen;
-};
-struct AcceptedSocket* acceptIncomingConnections(int serversocketfd);
-void recieveAndPrintIncomingData(int clientSocketfd);
 #endif // SOCKETUTIL_SOCKETUTIL_H
