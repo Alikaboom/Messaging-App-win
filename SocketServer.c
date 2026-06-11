@@ -3,6 +3,7 @@
 #include <string.h>
 #include <stdlib.h>
 #include <pthread.h>
+#include <mysql/mysql.h>
 
 void bindSocketWithRetry(int serversocketfd, struct sockaddr_in *address);
 
@@ -27,6 +28,11 @@ void* receiveAndPrintIncomingData(void* arg);
 void acceptIncomingConnectionsThreading(int serversocketfd);
 
 void receiveAndPrintIncomingDataThreading(struct AcceptedSocket* acceptedSocket);
+
+// Database Functions
+MYSQL* connectToDatabase();
+void getUsersList(MYSQL* conn);
+
 int main() {
 
     // Create a socket
@@ -36,15 +42,16 @@ int main() {
     // Bind the socket
     bindSocketWithRetry(serversocketfd, address);
 
+    // Connect to Database
+    MYSQL* dbConnection = connectToDatabase();
+
+    getUsersList(dbConnection);
+
     // Listen for incoming connections
     listenWithRetry(serversocketfd, 10);
 
-    // Accept incoming connection
+    // Accept incoming connection and Receive messages from the client
     acceptIncomingConnectionsThreading(serversocketfd);
-    //struct AcceptedSocket* acceptedSocket = acceptIncomingConnection(serversocketfd);
-
-    // Receive messages from the client
-    //receiveAndPrintIncomingData(acceptedSocket->clientSocketfd);
 
     // Wrapping up
     closeSocket(serversocketfd);
@@ -157,8 +164,45 @@ void acceptIncomingConnectionsThreading(int serversocketfd) {
             free(acceptedSocket);
     }
 }
+
 void receiveAndPrintIncomingDataThreading(struct AcceptedSocket* acceptedSocket) {
     pthread_t threadId;
     pthread_create(&threadId, NULL, receiveAndPrintIncomingData, &acceptedSocket->clientSocketfd);
     pthread_detach(threadId);
+}
+
+MYSQL* connectToDatabase() {
+     MYSQL *conn;
+     MYSQL_RES *res;
+     MYSQL_ROW row;
+     char *server = "localhost";
+     char *user = "root";
+     char *password = "your_new_password";
+     char *database = "messaging app";
+     conn = mysql_init(NULL);
+     /* Connect to database */
+     if (!mysql_real_connect(conn, server,
+         user, password, database, 3306, NULL, 0)) {
+        fprintf(stderr, "%s\n", mysql_error(conn));
+        exit(1);
+    }
+    return conn;
+}
+
+void getUsersList(MYSQL* conn) {
+    if (mysql_query(conn, "SELECT username FROM users")) {
+        fprintf(stderr, "%s\n", mysql_error(conn));
+        return;
+    }
+    MYSQL_RES *res = mysql_store_result(conn);
+    if (res == NULL) {
+        fprintf(stderr, "%s\n", mysql_error(conn));
+        return;
+    }
+    printf("Users in the database:\n");
+    MYSQL_ROW row;
+    while ((row = mysql_fetch_row(res)) != NULL) {
+        printf("%s\n", row[0]);
+    }
+    mysql_free_result(res);
 }

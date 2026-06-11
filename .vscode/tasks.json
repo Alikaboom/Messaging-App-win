@@ -10,7 +10,8 @@
                 "${file}",
                 "${fileDirname}/SocketUtil.c",
                 "-o",
-                "${fileDirname}/${fileBasenameNoExtension}"
+                "${fileDirname}/${fileBasenameNoExtension}",
+                "-lmariadb"
             ],
             "options": {
                 "cwd": "${fileDirname}"
