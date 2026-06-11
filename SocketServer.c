@@ -16,7 +16,7 @@ int main() {
     struct AcceptedSocket* acceptedSocket = acceptIncomingConnections(serversocketfd);
 
     // Receive messages from the client
-    recieveAndPrintIncomingData(acceptedSocket);
+    recieveAndPrintIncomingData(acceptedSocket->clientSocketfd);
 
     // Wrapping up
     closeSocket(serversocketfd);

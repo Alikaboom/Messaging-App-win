@@ -119,15 +119,15 @@ struct AcceptedSocket* acceptIncomingConnections(int serversocketfd) {
     return acceptedSocket;
 }
 
-void recieveAndPrintIncomingData(struct AcceptedSocket* acceptedSocket) {
-    if (!acceptedSocket || !acceptedSocket->acceptedSuccessfully) {
-        fprintf(stderr, "Invalid accepted socket\n");
+void recieveAndPrintIncomingData(int clientSocketfd) {
+    if (clientSocketfd < 0) {
+        fprintf(stderr, "Invalid client socket\n");
         return;
     }
 
     char *buffer = NULL;
     while (1) {
-        buffer = receiveMessage(acceptedSocket->clientSocketfd, 1024);
+        buffer = receiveMessage(clientSocketfd, 1024);
         if (buffer && strlen(buffer) > 0) {
             printf("Received message from client: %s", buffer);
             free(buffer);
