@@ -12,13 +12,13 @@ int main() {
     // Listen for incoming connections
     listenWithRetry(serversocketfd, 10);
 
-    struct sockaddr_in clientAddress;
-    socklen_t clientAddressLen = sizeof(clientAddress);
-    int clientSocketfd = acceptWithRetry(serversocketfd, &clientAddress, &clientAddressLen);
+    // Accept incoming connection
+    struct AcceptedSocket* acceptedSocket = acceptIncomingConnections(serversocketfd);
 
+    // Receive messages from the client
     char *buffer = NULL;
     while (1) {
-        buffer = receiveMessage(clientSocketfd, 1024);
+        buffer = receiveMessage(acceptedSocket->clientSocketfd, 1024);
         if (buffer && strlen(buffer) > 0) {
             printf("Received message from client: %s", buffer);
             free(buffer);
@@ -32,9 +32,10 @@ int main() {
 
     // Wrapping up
     closeSocket(serversocketfd);
-    closeSocket(clientSocketfd);
-    shutdown(clientSocketfd, SHUT_RDWR);
+    closeSocket(acceptedSocket->clientSocketfd);
+    shutdown(acceptedSocket->clientSocketfd, SHUT_RDWR);
     freeAddress(address);
+    free(acceptedSocket);
 
     return 0;
 }

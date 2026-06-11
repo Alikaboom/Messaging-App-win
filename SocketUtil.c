@@ -78,7 +78,6 @@ int acceptWithRetry(int serversocketfd, struct sockaddr_in *clientAddress, sockl
         printf("Retrying to accept incoming connection...\n");
         clientSocketfd = accept(serversocketfd, (struct sockaddr *)clientAddress, clientAddressLen);
     }
-    printf("Accepted a connection from client\n");
     return clientSocketfd;
 }
 
@@ -98,4 +97,24 @@ char* receiveMessage(int socketfd, size_t bufferSize) {
 
     buffer[bytesRead] = '\0'; // Null-terminate the received message
     return buffer;
+}
+
+struct AcceptedSocket* acceptIncomingConnections(int serversocketfd) {
+    struct AcceptedSocket* acceptedSocket = malloc(sizeof(struct AcceptedSocket));
+    if (!acceptedSocket) {
+        perror("malloc failed");
+        return NULL;
+    }
+
+    acceptedSocket->clientAddressLen = sizeof(acceptedSocket->clientAddress);
+    acceptedSocket->clientSocketfd = acceptWithRetry(serversocketfd, &acceptedSocket->clientAddress, &acceptedSocket->clientAddressLen);
+    acceptedSocket->acceptedSuccessfully = (acceptedSocket->clientSocketfd >= 0);
+    if (acceptedSocket->acceptedSuccessfully) {
+        printf("Accepted a connection from client\n");
+    } else {
+        acceptedSocket->errorCode = acceptedSocket->clientSocketfd;
+        perror("Failed to accept a connection from client");
+    }
+
+    return acceptedSocket;
 }
