@@ -36,4 +36,5 @@ struct AcceptedSocket {
     socklen_t clientAddressLen;
 };
 struct AcceptedSocket* acceptIncomingConnections(int serversocketfd);
+void recieveAndPrintIncomingData(struct AcceptedSocket* acceptedSocket);
 #endif // SOCKETUTIL_SOCKETUTIL_H

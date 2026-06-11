@@ -16,19 +16,7 @@ int main() {
     struct AcceptedSocket* acceptedSocket = acceptIncomingConnections(serversocketfd);
 
     // Receive messages from the client
-    char *buffer = NULL;
-    while (1) {
-        buffer = receiveMessage(acceptedSocket->clientSocketfd, 1024);
-        if (buffer && strlen(buffer) > 0) {
-            printf("Received message from client: %s", buffer);
-            free(buffer);
-            buffer = NULL;
-        } else {
-            printf("Client disconnected or error occurred while receiving message\n");
-            free(buffer);
-            break;
-        }
-    }
+    recieveAndPrintIncomingData(acceptedSocket);
 
     // Wrapping up
     closeSocket(serversocketfd);

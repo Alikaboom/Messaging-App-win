@@ -118,3 +118,24 @@ struct AcceptedSocket* acceptIncomingConnections(int serversocketfd) {
 
     return acceptedSocket;
 }
+
+void recieveAndPrintIncomingData(struct AcceptedSocket* acceptedSocket) {
+    if (!acceptedSocket || !acceptedSocket->acceptedSuccessfully) {
+        fprintf(stderr, "Invalid accepted socket\n");
+        return;
+    }
+
+    char *buffer = NULL;
+    while (1) {
+        buffer = receiveMessage(acceptedSocket->clientSocketfd, 1024);
+        if (buffer && strlen(buffer) > 0) {
+            printf("Received message from client: %s", buffer);
+            free(buffer);
+            buffer = NULL;
+        } else {
+            printf("Client disconnected or error occurred while receiving message\n");
+            free(buffer);
+            break;
+        }
+    }
+}
