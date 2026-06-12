@@ -1,5 +1,7 @@
 #include "SocketUtil.h"
 
+void sendingMessagesToServer(int socketfd);
+
 int main() {
 
     // Create a socket
@@ -9,6 +11,16 @@ int main() {
     // Connecting to the server with retry mechanism
     connectSocketWithRetry(socketfd, address);
 
+    sendingMessagesToServer(socketfd);
+
+    // Wrapping up
+    closeSocket(socketfd);
+    freeAddress(address);
+
+    return 0;
+}
+
+void sendingMessagesToServer(int socketfd) {
     char *line = NULL;
     size_t lineSize = 0;
 
@@ -32,10 +44,4 @@ int main() {
             printf("Sent message to server: %s\n", line);
         }
     }
-
-    // Wrapping up
-    closeSocket(socketfd);
-    freeAddress(address);
-
-    return 0;
 }
