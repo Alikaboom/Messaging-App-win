@@ -7,6 +7,7 @@ bool messagingWithUsername(int socketfd);
 bool checkingUsername(int socketfd);
 
 char* username = NULL;
+char* destination = NULL;
 
 void* startListeningMessagesAndPrintMessages(void* arg);
 
@@ -28,6 +29,8 @@ int main() {
     sendingMessagesToServer(socketfd);
 
     // Wrapping up
+    free(username);
+    free(destination);
     closeSocket(socketfd);
     freeAddress(address);
 
@@ -70,20 +73,37 @@ bool messagingWithUsername(int socketfd) {
         return true;
     }
 
-    char* messageLine = malloc(charCount+ 2);
-    strcpy(messageLine, "#");
-    strcat(messageLine, line);
+    if (destination) {
+        char* messageLine = malloc(charCount+ 2);
+        strcpy(messageLine, "#");
+        strcat(messageLine, line);
 
-    printf("user line is %s.\n", messageLine);
+        printf("user line is %s.\n", messageLine);
 
-    ssize_t bytesSent = send(socketfd, messageLine, charCount+2, 0);
-    if (bytesSent < 0) {
-        perror("send failed");
+        ssize_t bytesSent = send(socketfd, messageLine, charCount+2, 0);
+        if (bytesSent < 0) {
+            perror("send failed");
+            return false;
+        } else {
+            printf("Sent message to server: %s\n", line);
+        }
         return false;
     } else {
-        printf("Sent message to server: %s\n", line);
+        char* messageLine = malloc(charCount+ 2);
+        strcpy(messageLine, ">");
+        strcat(messageLine, line);
+
+        printf("destination line is %s.\n", messageLine);
+
+        ssize_t bytesSent = send(socketfd, messageLine, charCount+2, 0);
+        if (bytesSent < 0) {
+            perror("send failed");
+            return false;
+        } else {
+            printf("Sent message to server: %s\n", line);
+        }
+        return false;
     }
-    return false;
 }
 
 bool checkingUsername(int socketfd) {
@@ -140,6 +160,15 @@ void* startListeningMessagesAndPrintMessages(void* arg) {
             }
             else if (*buffer == '#') {
                 printf("Received message from client: %s\n", buffer);
+            } else if(*buffer == '>') {
+                if (*(buffer+1)){
+                    destination = malloc(strlen(buffer+1));
+                    strcpy(destination, buffer+1);
+                    printf("Destination: %s\n",  destination);
+                } else {
+                    destination = NULL;
+                    printf("Destination didn't exist!");
+                }
             } else {
                 printf("Message is not recognized : %s\n", buffer);   
             }
