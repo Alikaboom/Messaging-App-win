@@ -1,4 +1,5 @@
 #include "SocketUtil.h"
+#include <pthread.h>
 
 void sendingMessagesToServer(int socketfd);
 
@@ -6,6 +7,13 @@ bool messagingWithUsername(int socketfd);
 bool checkingUsername(int socketfd);
 
 char* username = NULL;
+
+void* startListeningMessagesAndPrintMessages(void* arg);
+
+void startListeningMessagesAndPrintMessagesThread(int socketfd);
+
+char* receiveMessage(int socketfd, size_t bufferSize);
+
 int main() {
 
     // Create a socket
@@ -14,6 +22,8 @@ int main() {
     struct sockaddr_in *address = createIPv4Address("127.0.0.1", 2000);
     // Connecting to the server with retry mechanism
     connectSocketWithRetry(socketfd, address);
+
+    startListeningMessagesAndPrintMessagesThread(socketfd);
 
     sendingMessagesToServer(socketfd);
 
@@ -35,6 +45,7 @@ void sendingMessagesToServer(int socketfd) {
         }
         else{
             exit = checkingUsername(socketfd);
+            sleep(1);
         }
 
         if (exit) {
@@ -59,13 +70,13 @@ bool messagingWithUsername(int socketfd) {
         return true;
     }
 
-    char* userline = malloc(charCount+ 2);
-    strcpy(userline, "#");
-    strcat(userline, line);
+    char* messageLine = malloc(charCount+ 2);
+    strcpy(messageLine, "#");
+    strcat(messageLine, line);
 
-    printf("user line is %s.\n", userline);
+    printf("user line is %s.\n", messageLine);
 
-    ssize_t bytesSent = send(socketfd, line, charCount+1, 0);
+    ssize_t bytesSent = send(socketfd, messageLine, charCount+2, 0);
     if (bytesSent < 0) {
         perror("send failed");
         return false;
@@ -90,13 +101,13 @@ bool checkingUsername(int socketfd) {
         printf("Exiting...\n");
         return true;
     }
-    char* userline = malloc(charCount+ 2);
-    strcpy(userline, "@");
-    strcat(userline, line);
+    char* userLine = malloc(charCount+ 2);
+    strcpy(userLine, "@");
+    strcat(userLine, line);
 
-    printf("user line is %s.\n", userline);
+    printf("user line is %s.\n", userLine);
 
-    ssize_t bytesSent = send(socketfd, userline, charCount+1, 0);
+    ssize_t bytesSent = send(socketfd, userLine, charCount+1, 0);
     if (bytesSent < 0) {
         perror("send failed");
         return false;
@@ -104,4 +115,64 @@ bool checkingUsername(int socketfd) {
         printf("Sent message to server: %s\n", line);
     }
     return false;
+}
+
+void* startListeningMessagesAndPrintMessages(void* arg) {
+    int* socketfd = (int*) arg;
+    char *buffer = NULL;
+    printf("Start Listening Thread!\n");
+    while (1) {
+        buffer = receiveMessage(*socketfd, 1024);
+        if (buffer && strlen(buffer) > 0) {
+            if(buffer[strlen(buffer)-1] == '\n') {
+                buffer[strlen(buffer)-1] = '\0';
+            }
+            printf("Received message from server: %s\n", buffer);
+            if(*buffer == '@') {
+                if (*(buffer+1)){
+                    username = malloc(strlen(buffer+1));
+                    strcpy(username, buffer+1);
+                    printf("Logged in: %s\n",  username);
+                } else {
+                    username = NULL;
+                    printf("Username didn't exist!");
+                }
+            }
+            else if (*buffer == '#') {
+                printf("Received message from client: %s\n", buffer);
+            } else {
+                printf("Message is not recognized : %s\n", buffer);   
+            }
+            free(buffer);
+            buffer = NULL;
+        } else {
+            printf("Client disconnected or error occurred while receiving message\n");
+            free(buffer);
+            break;
+        }
+    } 
+}
+
+void startListeningMessagesAndPrintMessagesThread(int socketfd) {
+    pthread_t id;
+    printf("Start Listening!\n");
+    pthread_create(&id, NULL, startListeningMessagesAndPrintMessages,&socketfd);
+}
+
+char* receiveMessage(int socketfd, size_t bufferSize) {
+    char* buffer = malloc(bufferSize);
+    if (!buffer) {
+        perror("malloc failed");
+        return NULL;
+    }
+
+    ssize_t bytesRead = recv(socketfd, buffer, bufferSize - 1, 0);
+    if (bytesRead < 0) {
+        perror("recv failed");
+        free(buffer);
+        return NULL;
+    }
+
+    buffer[bytesRead] = '\0'; // Null-terminate the received message
+    return buffer;
 }

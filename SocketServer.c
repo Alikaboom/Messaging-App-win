@@ -38,6 +38,9 @@ char **userList;
 int userCount= 0;
 
 bool checkUserExists(char* userBuffer);
+
+void sendUsernameResponse(struct AcceptedSocket* clientSocket);
+
 int main() {
 
     // Create a socket
@@ -158,20 +161,26 @@ void* receiveAndPrintIncomingData(void* arg) {
     char *buffer = NULL;
     while (1) {
         buffer = receiveMessage(clientSocket->clientSocketfd, 1024);
-        if(buffer[strlen(buffer)-1] == '\n') {
-            buffer[strlen(buffer)-1] = '\0';
-        } 
         if (buffer && strlen(buffer) > 0) {
+            if(buffer[strlen(buffer)-1] == '\n') {
+                buffer[strlen(buffer)-1] = '\0';
+            } 
             printf("Received message from client: %s\n", buffer);
             if(*buffer == '@') {
                 printf("Logging in.\n");
                 bool userExists = checkUserExists(buffer+1);
-                printf("User Exists : %i\n",userExists);
-                clientSocket->clientUsername = buffer+1;
-                printf("Username Assigned: %s\n",clientSocket->clientUsername);
+                if (userExists) {
+                    printf("User Exists : %i\n",userExists);
+                    strcpy(clientSocket->clientUsername, buffer+1);
+                    printf("Username Assigned: %s\n",clientSocket->clientUsername);
+                } else {
+                    clientSocket->clientUsername = NULL;
+                    printf("Username didn't exist!");
+                }
+                sendUsernameResponse(clientSocket);
             }
-            else if (*buffer == "#") {
-                printf("Received message from client: %s\n", buffer);
+            else if (*buffer == '#') {
+                printf("User %s said: %s\n", clientSocket->clientUsername, buffer);
             } else {
                 printf("Message is not recognized : %s\n", buffer);   
             }
@@ -261,4 +270,12 @@ bool checkUserExists(char* userid) {
     }
     printf("User Does not exist!\n");
     return false;
+}
+
+void sendUsernameResponse(struct AcceptedSocket* clientSocket) {
+    char* message = malloc(strlen(clientSocket->clientUsername)+2);
+    strcpy(message, "@");
+    strcat(message, clientSocket->clientUsername);
+    printf("The confirmation message is : %s\n", message);
+    send(clientSocket->clientSocketfd, message, strlen(message),0);
 }
