@@ -15,6 +15,7 @@ char* receiveMessage(int socketfd, size_t bufferSize);
 
 struct AcceptedSocket {
     int clientSocketfd;
+    char* clientUsername;
     struct sockaddr_in clientAddress;
     int errorCode;
     bool acceptedSuccessfully;
@@ -31,8 +32,12 @@ void receiveAndPrintIncomingDataThreading(struct AcceptedSocket* acceptedSocket)
 
 // Database Functions
 MYSQL* connectToDatabase();
-void getUsersList(MYSQL* conn);
+char** getUsersList(MYSQL* conn);
 
+char **userList;
+int userCount= 0;
+
+bool checkUserExists(char* userBuffer);
 int main() {
 
     // Create a socket
@@ -45,7 +50,19 @@ int main() {
     // Connect to Database
     MYSQL* dbConnection = connectToDatabase();
 
-    getUsersList(dbConnection);
+    userList = malloc(50* sizeof(char*));
+    // Printing users list from the database
+    char **userListTemp = getUsersList(dbConnection);
+
+    userList = userListTemp;
+
+    userList[userCount] = NULL;
+    if (userList) {
+        printf("Users list:\n");
+        for (int i = 0; userList[i] != NULL; i++) {
+            printf(" - %s\n", userList[i]);
+        }
+    }
 
     // Listen for incoming connections
     listenWithRetry(serversocketfd, 10);
@@ -132,17 +149,32 @@ struct AcceptedSocket* acceptIncomingConnection(int serversocketfd) {
 }
 
 void* receiveAndPrintIncomingData(void* arg) {
-    int clientSocketfd = *(int*)arg;
-    if (clientSocketfd < 0) {
+    struct AcceptedSocket* clientSocket = (struct AcceptedSocket*)arg;
+    if (clientSocket->clientSocketfd < 0) {
         fprintf(stderr, "Invalid client socket\n");
         return NULL;
     }
 
     char *buffer = NULL;
     while (1) {
-        buffer = receiveMessage(clientSocketfd, 1024);
+        buffer = receiveMessage(clientSocket->clientSocketfd, 1024);
+        if(buffer[strlen(buffer)-1] == '\n') {
+            buffer[strlen(buffer)-1] = '\0';
+        } 
         if (buffer && strlen(buffer) > 0) {
-            printf("Received message from client: %s", buffer);
+            printf("Received message from client: %s\n", buffer);
+            if(*buffer == '@') {
+                printf("Logging in.\n");
+                bool userExists = checkUserExists(buffer+1);
+                printf("User Exists : %i\n",userExists);
+                clientSocket->clientUsername = buffer+1;
+                printf("Username Assigned: %s\n",clientSocket->clientUsername);
+            }
+            else if (*buffer == "#") {
+                printf("Received message from client: %s\n", buffer);
+            } else {
+                printf("Message is not recognized : %s\n", buffer);   
+            }
             free(buffer);
             buffer = NULL;
         } else {
@@ -151,8 +183,8 @@ void* receiveAndPrintIncomingData(void* arg) {
             break;
         }
     }
-    closeSocket(clientSocketfd);
-    shutdown(clientSocketfd, SHUT_RDWR);
+    closeSocket(clientSocket->clientSocketfd);
+    shutdown(clientSocket->clientSocketfd, SHUT_RDWR);
 }
 
 void acceptIncomingConnectionsThreading(int serversocketfd) {
@@ -167,7 +199,7 @@ void acceptIncomingConnectionsThreading(int serversocketfd) {
 
 void receiveAndPrintIncomingDataThreading(struct AcceptedSocket* acceptedSocket) {
     pthread_t threadId;
-    pthread_create(&threadId, NULL, receiveAndPrintIncomingData, &acceptedSocket->clientSocketfd);
+    pthread_create(&threadId, NULL, receiveAndPrintIncomingData, acceptedSocket);
     pthread_detach(threadId);
 }
 
@@ -189,20 +221,44 @@ MYSQL* connectToDatabase() {
     return conn;
 }
 
-void getUsersList(MYSQL* conn) {
+char** getUsersList(MYSQL* conn) {
     if (mysql_query(conn, "SELECT username FROM users")) {
         fprintf(stderr, "%s\n", mysql_error(conn));
-        return;
+        return NULL;
     }
+    char users[50][50];
     MYSQL_RES *res = mysql_store_result(conn);
     if (res == NULL) {
         fprintf(stderr, "%s\n", mysql_error(conn));
-        return;
+        return NULL;
     }
-    printf("Users in the database:\n");
+
     MYSQL_ROW row;
+    userCount = 0;
     while ((row = mysql_fetch_row(res)) != NULL) {
-        printf("%s\n", row[0]);
+        strncpy(users[userCount++], row[0], sizeof(users[userCount]) - 1);
     }
     mysql_free_result(res);
+
+    // Return the list of users
+    char **userList = malloc(userCount * sizeof(char *));
+    for (int i = 0; i < userCount; i++) {
+        userList[i] = strdup(users[i]);
+    }
+    return userList;
+}
+
+bool checkUserExists(char* userid) {  
+    if (userList == NULL) {
+        printf("[DEBUG] ERROR: userList is NULL!\n");
+        return false;
+    }
+
+    for(int i=0; userList[i] != NULL && i<userCount;i++) {
+        if (strcmp(userList[i], userid) == 0) {
+            return true;
+        }
+    }
+    printf("User Does not exist!\n");
+    return false;
 }
