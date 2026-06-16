@@ -7,6 +7,8 @@
 
 void bindSocketWithRetry(int serversocketfd, struct sockaddr_in *address);
 
+void printingUserList();
+
 void listenWithRetry(int serversocketfd, int backlog);
 
 int acceptWithRetry(int serversocketfd, struct sockaddr_in *clientAddress, socklen_t *clientAddressLen);
@@ -25,7 +27,13 @@ struct AcceptedSocket {
 
 struct AcceptedSocket* acceptIncomingConnection(int serversocketfd);
 
-void* receiveAndPrintIncomingData(void* arg);
+void *receiveAndPrintIncomingData(void *arg);
+
+void receiveDestinationMessage(struct AcceptedSocket *clientSocket, char *buffer);
+
+void receiveNormalMessage(struct AcceptedSocket *clientSocket, char *buffer);
+
+void receivingLoginMessage(struct AcceptedSocket *clientSocket, char *buffer);
 
 void acceptIncomingConnectionsThreading(int serversocketfd);
 
@@ -58,32 +66,36 @@ int main() {
 
     userList = malloc(50* sizeof(char*));
     // Printing users list from the database
-    char **userListTemp = getUsersList(dbConnection);
+    userList = getUsersList(dbConnection);
 
-    userList = userListTemp;
+    printingUserList();
 
-    userList[userCount] = NULL;
-    if (userList) {
-        printf("Users list:\n");
-        for (int i = 0; userList[i] != NULL; i++) {
-            printf(" - %s\n", userList[i]);
-        }
-    }
-
-    printf("Strating to listen main!\n");
+    //    printf("Strating to listen main!\n");
     // Listen for incoming connections
     listenWithRetry(serversocketfd, 10);
 
-    printf("Starting Accepting connections!\n");
+//    printf("Starting Accepting connections!\n");
     // Accept incoming connection and Receive messages from the client
     acceptIncomingConnectionsThreading(serversocketfd);
 
-    printf("Ending Accepting connection!\n");
+//    printf("Ending Accepting connection!\n");
     // Wrapping up
     closeSocket(serversocketfd);
     freeAddress(address);
 
     return 0;
+}
+
+void printingUserList() {
+    userList[userCount] = NULL;
+    if (userList)
+    {
+        printf("Users list:\n");
+        for (int i = 0; userList[i] != NULL; i++)
+        {
+            printf(" - %s\n", userList[i]);
+        }
+    }
 }
 
 void bindSocketWithRetry(int serversocketfd, struct sockaddr_in *address) {
@@ -160,7 +172,7 @@ struct AcceptedSocket* acceptIncomingConnection(int serversocketfd) {
 void* receiveAndPrintIncomingData(void* arg) {
     struct AcceptedSocket* clientSocket = (struct AcceptedSocket*)arg;
     if (clientSocket->clientSocketfd < 0) {
-        printf("Checking error!\n");
+//        printf("Checking error!\n");
         fprintf(stderr, "Invalid client socket\n");
         return NULL;
     }
@@ -172,46 +184,13 @@ void* receiveAndPrintIncomingData(void* arg) {
             if(buffer[strlen(buffer)-1] == '\n') {
                 buffer[strlen(buffer)-1] = '\0';
             } 
-            printf("Received message from client: %s\n", buffer);
+            printf("Received message from %s: %s\n", clientSocket->clientUsername, buffer);
             if(*buffer == '@') {
-                printf("Logging in.\n");
-                bool userExists = checkUserExists(buffer+1);
-                if (userExists) {
-                    printf("User Exists : %i\n",userExists);
-                    clientSocket->clientUsername = malloc(strlen(buffer+1));
-                    strcpy(clientSocket->clientUsername, buffer+1);
-                    printf("Username Assigned: %s\n",clientSocket->clientUsername);
-                } else {
-                    clientSocket->clientUsername = NULL;
-                    printf("Username didn't exist!");
-                }
-                sendUsernameResponse(clientSocket);
-            }
-            else if (*buffer == '#') {
-                if (clientSocket->clientUsername){
-                    printf("User %s said to %s: %s\n", clientSocket->clientUsername, clientSocket->clientDestionation, buffer);
-                } else {
-                    printf("Request without username!");
-                }
+                receivingLoginMessage(clientSocket, buffer);
+            } else if (*buffer == '#') {
+                receiveNormalMessage(clientSocket, buffer);
             } else if (*buffer == '>') {
-                if (clientSocket->clientUsername){
-                    printf("Username is specified!\n");
-                    printf("Setting destination.\n");
-                    bool userExists = checkUserExists(buffer+1);
-                    if (userExists) {
-                        printf("User Exists : %i\n",userExists);
-                        clientSocket->clientDestionation = malloc(strlen(buffer+1));
-                        strcpy(clientSocket->clientDestionation, buffer+1);
-                        printf("Destination Assigned: %s\n",clientSocket->clientDestionation);
-                    } else {
-                        clientSocket->clientDestionation = NULL;
-                        printf("Username didn't exist!");
-                    }
-                    sendDestinationResponse(clientSocket);
-
-                } else {
-                    printf("Username is not specified!");
-                }
+                receiveDestinationMessage(clientSocket, buffer);
             } else {
                 printf("Message is not recognized : %s\n", buffer);   
             }
@@ -227,11 +206,66 @@ void* receiveAndPrintIncomingData(void* arg) {
     shutdown(clientSocket->clientSocketfd, SHUT_RDWR);
 }
 
+void receiveDestinationMessage(struct AcceptedSocket *clientSocket, char *buffer){
+    if (clientSocket->clientUsername)
+    {
+//        printf("Username is specified!\n");
+//        printf("Setting destination.\n");
+        bool userExists = checkUserExists(buffer + 1);
+        if (userExists)
+        {
+//            printf("User Exists : %i\n", userExists);
+            clientSocket->clientDestionation = malloc(strlen(buffer + 1));
+            strcpy(clientSocket->clientDestionation, buffer + 1);
+            printf("Destination Assigned for %s: %s\n", clientSocket->clientUsername, clientSocket->clientDestionation);
+        }
+        else
+        {
+            clientSocket->clientDestionation = NULL;
+            printf("Username didn't exist!");
+        }
+        sendDestinationResponse(clientSocket);
+    }
+    else
+    {
+        printf("Username is not specified!");
+    }
+}
+
+void receiveNormalMessage(struct AcceptedSocket *clientSocket, char *buffer) {
+    if (clientSocket->clientUsername)
+    {
+        printf("User %s said to %s: %s\n", clientSocket->clientUsername, clientSocket->clientDestionation, buffer);
+    }
+    else
+    {
+        printf("Request without username!");
+    }
+}
+
+void receivingLoginMessage(struct AcceptedSocket *clientSocket, char *buffer) {
+//    printf("Logging in.\n");
+    bool userExists = checkUserExists(buffer + 1);
+    if (userExists)
+    {
+//        printf("User Exists : %i\n", userExists);
+        clientSocket->clientUsername = malloc(strlen(buffer + 1));
+        strcpy(clientSocket->clientUsername, buffer + 1);
+        printf("Username Assigned: %s\n", clientSocket->clientUsername);
+    }
+    else
+    {
+        clientSocket->clientUsername = NULL;
+        printf("Username didn't exist!");
+    }
+    sendUsernameResponse(clientSocket);
+}
+
 void acceptIncomingConnectionsThreading(int serversocketfd) {
     while (1) {
-        printf("Creating acceptedsocket struct!\n");
+//        printf("Creating acceptedsocket struct!\n");
         struct AcceptedSocket* acceptedSocket = acceptIncomingConnection(serversocketfd);
-        printf("Acceptedsoclet struct!\n");
+//        printf("Acceptedsoclet struct!\n");
         if (acceptedSocket->acceptedSuccessfully) {
             receiveAndPrintIncomingDataThreading(acceptedSocket);
         } else {
@@ -313,13 +347,13 @@ void sendUsernameResponse(struct AcceptedSocket* clientSocket) {
         char* message = malloc(strlen(clientSocket->clientUsername)+2);
         strcpy(message, "@");
         strcat(message, clientSocket->clientUsername);
-        printf("The confirmation message is : %s\n", message);
+//        printf("The confirmation message is : %s\n", message);
         send(clientSocket->clientSocketfd, message, strlen(message),0);
         free(message);
     } else {
         char* message = malloc(2);
         strcpy(message, "@\0");
-        printf("User did not found! Sending NULL");
+        printf("User did not found! Sending NULL\n");
         send(clientSocket->clientSocketfd, message, strlen(message),0);
         free(message);
     }
@@ -330,13 +364,13 @@ void sendDestinationResponse(struct AcceptedSocket* clientSocket) {
         char* message = malloc(strlen(clientSocket->clientDestionation)+2);
         strcpy(message, ">");
         strcat(message, clientSocket->clientDestionation);
-        printf("The confirmation message is : %s\n", message);
+//        printf("The confirmation message is : %s\n", message);
         send(clientSocket->clientSocketfd, message, strlen(message),0);
         free(message);
     } else {
         char* message = malloc(2);
         strcpy(message, ">\0");
-        printf("User did not found! Sending NULL");
+        printf("User did not found! Sending NULL\n");
         send(clientSocket->clientSocketfd, message, strlen(message),0);
         free(message);
     }
