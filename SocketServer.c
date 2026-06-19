@@ -41,19 +41,26 @@ void receiveAndPrintIncomingDataThreading(struct AcceptedSocket* acceptedSocket)
 
 // Database Functions
 MYSQL* connectToDatabase();
-char** getUsersList(MYSQL* conn);
+struct user** getUsersList(MYSQL* conn);
 
-char **userList;
+struct user {
+    int user_id;
+    char username[50];
+    char display_name[50];
+    char entity_type[10];
+};
+struct user** userList;
 int userCount= 0;
 
 bool checkUserExists(char* userBuffer);
+
+bool checkUserExistsAndNotGroup(char* username);
 
 void sendUsernameResponse(struct AcceptedSocket* clientSocket);
 
 void sendDestinationResponse(struct AcceptedSocket* clientSocket);
 
 int main() {
-
     // Create a socket
     int serversocketfd = createTCPIPv4Socket();
     // Define server address
@@ -61,6 +68,7 @@ int main() {
     // Bind the socket
     bindSocketWithRetry(serversocketfd, address);
 
+    userList = malloc(50 * sizeof(struct user));
     // Connect to Database
     MYSQL* dbConnection = connectToDatabase();
 
@@ -70,15 +78,12 @@ int main() {
 
     printingUserList();
 
-    //    printf("Strating to listen main!\n");
     // Listen for incoming connections
     listenWithRetry(serversocketfd, 10);
 
-//    printf("Starting Accepting connections!\n");
     // Accept incoming connection and Receive messages from the client
     acceptIncomingConnectionsThreading(serversocketfd);
 
-//    printf("Ending Accepting connection!\n");
     // Wrapping up
     closeSocket(serversocketfd);
     freeAddress(address);
@@ -87,13 +92,12 @@ int main() {
 }
 
 void printingUserList() {
-    userList[userCount] = NULL;
     if (userList)
     {
         printf("Users list:\n");
         for (int i = 0; userList[i] != NULL; i++)
         {
-            printf(" - %s\n", userList[i]);
+            printf(" - %s : %s\n", userList[i]->username, userList[i]->entity_type);
         }
     }
 }
@@ -222,30 +226,33 @@ void receiveDestinationMessage(struct AcceptedSocket *clientSocket, char *buffer
         else
         {
             clientSocket->clientDestionation = NULL;
-            printf("Username didn't exist!");
+            printf("Username didn't exist!\n");
         }
+        printf("The destination is : %s\n", clientSocket->clientDestionation);
         sendDestinationResponse(clientSocket);
     }
     else
     {
-        printf("Username is not specified!");
+        printf("Username is not specified!\n");
     }
 }
 
 void receiveNormalMessage(struct AcceptedSocket *clientSocket, char *buffer) {
-    if (clientSocket->clientUsername)
-    {
-        printf("User %s said to %s: %s\n", clientSocket->clientUsername, clientSocket->clientDestionation, buffer);
-    }
-    else
-    {
-        printf("Request without username!");
+    if (clientSocket->clientUsername) {
+        if (clientSocket->clientDestionation) {
+            printf("User %s said to %s: %s\n", clientSocket->clientUsername, clientSocket->clientDestionation, buffer);
+
+        } else {
+            printf("Request without destination!\n");
+        }
+    } else {
+        printf("Request without username!\n");
     }
 }
 
 void receivingLoginMessage(struct AcceptedSocket *clientSocket, char *buffer) {
 //    printf("Logging in.\n");
-    bool userExists = checkUserExists(buffer + 1);
+    bool userExists = checkUserExistsAndNotGroup(buffer + 1);
     if (userExists)
     {
 //        printf("User Exists : %i\n", userExists);
@@ -256,7 +263,7 @@ void receivingLoginMessage(struct AcceptedSocket *clientSocket, char *buffer) {
     else
     {
         clientSocket->clientUsername = NULL;
-        printf("Username didn't exist!");
+        printf("Username didn't exist!\n");
     }
     sendUsernameResponse(clientSocket);
 }
@@ -299,8 +306,9 @@ MYSQL* connectToDatabase() {
     return conn;
 }
 
-char** getUsersList(MYSQL* conn) {
-    if (mysql_query(conn, "SELECT username FROM users")) {
+struct user** getUsersList(MYSQL* conn) {
+    const char* query = "SELECT user_id, username, display_name, entity_type FROM users";
+    if (mysql_query(conn, query)) {
         fprintf(stderr, "%s\n", mysql_error(conn));
         return NULL;
     }
@@ -311,22 +319,31 @@ char** getUsersList(MYSQL* conn) {
         return NULL;
     }
 
+    userCount = (int)mysql_num_rows(res);
+
+    struct user** userList = malloc((userCount + 1) * sizeof(struct user*));
+
     MYSQL_ROW row;
-    userCount = 0;
+    int i = 0;
     while ((row = mysql_fetch_row(res)) != NULL) {
-        strncpy(users[userCount++], row[0], sizeof(users[userCount]) - 1);
+        userList[i] = malloc(sizeof(struct user));
+
+        userList[i]->user_id = row[0] ? atoi(row[0]) : 0;
+
+        snprintf(userList[i]->username, sizeof(userList[i]->username), "%s", row[1] ? row[1] : "");
+        snprintf(userList[i]->display_name, sizeof(userList[i]->display_name), "%s", row[2] ? row[2] : "");
+        snprintf(userList[i]->entity_type, sizeof(userList[i]->entity_type), "%s", row[3] ? row[3] : "");
+
+        i++;
     }
+    userList[i] = NULL;
+
     mysql_free_result(res);
 
-    // Return the list of users
-    char **userList = malloc(userCount * sizeof(char *));
-    for (int i = 0; i < userCount; i++) {
-        userList[i] = strdup(users[i]);
-    }
     return userList;
 }
 
-bool checkUserExists(char* userid) {  
+bool checkUserExists(char* username) {  
     if (userList == NULL) {
         printf("[DEBUG] ERROR: userList is NULL!\n");
         return false;
@@ -334,11 +351,29 @@ bool checkUserExists(char* userid) {
 
     printf("userCount : %d\n", userCount);
     for(int i=0; userList[i] != NULL && i<userCount;i++) {
-        if (strcmp(userList[i], userid) == 0) {
+        printf("Checking %s with %s\n",userList[i]->username, username);
+        if (strcmp(userList[i]->username, username) == 0) {
             return true;
         }
     }
     printf("User Does not exist!\n");
+    return false;
+}
+
+bool checkUserExistsAndNotGroup(char* username) {  
+    if (userList == NULL) {
+        printf("[DEBUG] ERROR: userList is NULL!\n");
+        return false;
+    }
+
+    printf("userCount : %d\n", userCount);
+    for(int i=0; userList[i] != NULL && i<userCount;i++) {
+//        printf("Chcking %s with Username %s and suer  entity is ||%s||\n", username, userList[i]->username, userList[i]->entity_type);
+        if (strcmp(userList[i]->username, username) == 0 && strcmp(userList[i]->entity_type, "user") == 0) {
+            return true;
+        }
+    }
+    printf("User does not exist or is group!\n");
     return false;
 }
 
@@ -364,7 +399,7 @@ void sendDestinationResponse(struct AcceptedSocket* clientSocket) {
         char* message = malloc(strlen(clientSocket->clientDestionation)+2);
         strcpy(message, ">");
         strcat(message, clientSocket->clientDestionation);
-//        printf("The confirmation message is : %s\n", message);
+        printf("The confirmation message is : %s\n", message);
         send(clientSocket->clientSocketfd, message, strlen(message),0);
         free(message);
     } else {

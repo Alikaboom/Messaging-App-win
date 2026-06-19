@@ -55,7 +55,6 @@ void sendingMessagesToServer(int socketfd) {
         }
         else{
             exit = checkingUsername(socketfd);
-            sleep(1);
         }
 
         if (exit) {
@@ -65,17 +64,19 @@ void sendingMessagesToServer(int socketfd) {
 }
 
 bool messagingWithUsername(int socketfd) {
-    // The symbol is #
     bool exit = 0;
     char *line = NULL;
     size_t lineSize = 0;
 
     if (destination) {
         printf("Enter a message to send to the server (or 'exit' to quit): ");
-        return preparingAndSendingMessage(socketfd, "#");
+        exit = preparingAndSendingMessage(socketfd, "#");
+        return exit;
     } else {
         printf("Enter the destination username (or 'exit' to quit): ");
-        return preparingAndSendingMessage(socketfd, ">");
+        exit = preparingAndSendingMessage(socketfd, ">");
+        sleep(1);
+        return exit;
     }
 }
 
@@ -98,10 +99,10 @@ bool preparingAndSendingMessage(int socketfd, char* prefix)
         return exit;
     }
     char *messageLine = malloc(charCount + strlen(prefix) + 1);
-    strcpy(messageLine, "#");
+    strcpy(messageLine, prefix);
     strcat(messageLine, line);
 
-//    printf("user line is %s.\n", messageLine);
+    printf("user line is %s.\n", messageLine);
 
     ssize_t bytesSent = send(socketfd, messageLine, charCount + strlen(prefix) + 1, 0);
     if (bytesSent < 0)
@@ -112,7 +113,7 @@ bool preparingAndSendingMessage(int socketfd, char* prefix)
     }
     else
     {
-//        printf("Sent message to server: %s\n", line);
+        printf("Sent message to server: %s\n", line);
     }
     exit = false;
     return exit;
@@ -121,7 +122,9 @@ bool preparingAndSendingMessage(int socketfd, char* prefix)
 bool checkingUsername(int socketfd) {
     // The symbol is @
     printf("Input username:");
-    return preparingAndSendingMessage(socketfd, "@");
+    bool exit = preparingAndSendingMessage(socketfd, "@");
+    sleep(1);    
+    return exit;
 }
 
 void* startListeningMessagesAndPrintMessages(void* arg) {
@@ -133,7 +136,7 @@ void* startListeningMessagesAndPrintMessages(void* arg) {
             if(buffer[strlen(buffer)-1] == '\n') {
                 buffer[strlen(buffer)-1] = '\0';
             }
-//            printf("Received message from server: %s\n", buffer);
+            printf("Received message from server: %s\n", buffer);
             if(*buffer == '@') {
                 receivingUsernameMessage(buffer);
             } else if (*buffer == '#') {
