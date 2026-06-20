@@ -19,6 +19,8 @@ struct AcceptedSocket {
     int clientSocketfd;
     char* clientUsername;
     char* clientDestionation;
+    int client_id;
+    int clientDestination_id;
     struct sockaddr_in clientAddress;
     int errorCode;
     bool acceptedSuccessfully;
@@ -51,7 +53,7 @@ struct user {
 };
 struct user** userList;
 int userCount= 0;
-
+MYSQL* dbConnection;
 bool checkUserExists(char* userBuffer);
 
 bool checkUserExistsAndNotGroup(char* username);
@@ -59,6 +61,10 @@ bool checkUserExistsAndNotGroup(char* username);
 void sendUsernameResponse(struct AcceptedSocket* clientSocket);
 
 void sendDestinationResponse(struct AcceptedSocket* clientSocket);
+
+void addMessage(const int user_id, const int receiver_id, const char* content);
+
+int getUserIdFromUsername(char* username);
 
 int main() {
     // Create a socket
@@ -70,9 +76,8 @@ int main() {
 
     userList = malloc(50 * sizeof(struct user));
     // Connect to Database
-    MYSQL* dbConnection = connectToDatabase();
+    dbConnection = connectToDatabase();
 
-    userList = malloc(50* sizeof(char*));
     // Printing users list from the database
     userList = getUsersList(dbConnection);
 
@@ -221,6 +226,7 @@ void receiveDestinationMessage(struct AcceptedSocket *clientSocket, char *buffer
 //            printf("User Exists : %i\n", userExists);
             clientSocket->clientDestionation = malloc(strlen(buffer + 1));
             strcpy(clientSocket->clientDestionation, buffer + 1);
+            clientSocket->clientDestination_id = getUserIdFromUsername(buffer + 1);
             printf("Destination Assigned for %s: %s\n", clientSocket->clientUsername, clientSocket->clientDestionation);
         }
         else
@@ -241,7 +247,7 @@ void receiveNormalMessage(struct AcceptedSocket *clientSocket, char *buffer) {
     if (clientSocket->clientUsername) {
         if (clientSocket->clientDestionation) {
             printf("User %s said to %s: %s\n", clientSocket->clientUsername, clientSocket->clientDestionation, buffer);
-
+            addMessage(clientSocket->client_id, clientSocket->clientDestination_id, buffer+1);
         } else {
             printf("Request without destination!\n");
         }
@@ -258,6 +264,7 @@ void receivingLoginMessage(struct AcceptedSocket *clientSocket, char *buffer) {
 //        printf("User Exists : %i\n", userExists);
         clientSocket->clientUsername = malloc(strlen(buffer + 1));
         strcpy(clientSocket->clientUsername, buffer + 1);
+        clientSocket->client_id = getUserIdFromUsername(buffer + 1);
         printf("Username Assigned: %s\n", clientSocket->clientUsername);
     }
     else
@@ -345,7 +352,7 @@ struct user** getUsersList(MYSQL* conn) {
 
 bool checkUserExists(char* username) {  
     if (userList == NULL) {
-        printf("[DEBUG] ERROR: userList is NULL!\n");
+//        printf("[DEBUG] ERROR: userList is NULL!\n");
         return false;
     }
 
@@ -362,7 +369,7 @@ bool checkUserExists(char* username) {
 
 bool checkUserExistsAndNotGroup(char* username) {  
     if (userList == NULL) {
-        printf("[DEBUG] ERROR: userList is NULL!\n");
+//        printf("[DEBUG] ERROR: userList is NULL!\n");
         return false;
     }
 
@@ -409,4 +416,30 @@ void sendDestinationResponse(struct AcceptedSocket* clientSocket) {
         send(clientSocket->clientSocketfd, message, strlen(message),0);
         free(message);
     }
+}
+
+void addMessage(const int user_id, const int receiver_id, const char* content) {    
+    char safe_content[55];
+
+    char query[512];
+    
+    snprintf(query, sizeof(query), 
+             "INSERT INTO messages (sender_id, receiver_id, content) VALUES (%d, %d, '%s')", 
+             user_id, receiver_id, content);
+    
+
+    if (mysql_query(dbConnection, query)) {
+        printf("Error in query!\n");
+        fprintf(stderr, "Database Error - Failed to insert: %s\n", mysql_error(dbConnection));
+    }
+}
+
+int getUserIdFromUsername(char* username) {
+    for(int i=0; i<userCount;i++) {
+        if (strcmp(userList[i]->username, username) ==0) {
+            return userList[i]->user_id;
+        }
+    }
+    printf("ID couldn't be found!\n");
+    return 0;
 }
