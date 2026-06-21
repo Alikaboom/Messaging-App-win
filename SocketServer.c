@@ -2,7 +2,6 @@
 #include <stdbool.h>
 #include <string.h>
 #include <stdlib.h>
-#include <pthread.h>
 #include <mysql/mysql.h>
 
 void bindSocketWithRetry(int serversocketfd, struct sockaddr_in *address);
@@ -67,6 +66,9 @@ void addMessage(const int user_id, const int receiver_id, const char* content);
 int getUserIdFromUsername(char* username);
 
 int main() {
+    // Initialize Winsock
+    platform_init();
+
     // Create a socket
     int serversocketfd = createTCPIPv4Socket();
     // Define server address
@@ -92,6 +94,7 @@ int main() {
     // Wrapping up
     closeSocket(serversocketfd);
     freeAddress(address);
+    platform_cleanup();
 
     return 0;
 }
@@ -112,7 +115,7 @@ void bindSocketWithRetry(int serversocketfd, struct sockaddr_in *address) {
     while (result < 0)
     {
         perror("bind failed");
-        sleep(5);
+        Sleep(5000);
         printf("Retrying to bind the socket...\n");
         result = bind(serversocketfd, (struct sockaddr *)address, sizeof(*address));
     }
@@ -122,7 +125,7 @@ void listenWithRetry(int serversocketfd, int backlog) {
     int result = listen(serversocketfd, backlog);
     while (result < 0) {
         perror("listen failed");
-        sleep(5);
+        Sleep(5000);
         printf("Retrying to listen on the socket...\n");
         result = listen(serversocketfd, backlog);
     }
@@ -133,7 +136,7 @@ int acceptWithRetry(int serversocketfd, struct sockaddr_in *clientAddress, sockl
     int clientSocketfd = accept(serversocketfd, (struct sockaddr *)clientAddress, clientAddressLen);
     while (clientSocketfd < 0) {
         perror("accept failed");
-        sleep(5);
+        Sleep(5000);
         printf("Retrying to accept incoming connection...\n");
         clientSocketfd = accept(serversocketfd, (struct sockaddr *)clientAddress, clientAddressLen);
     }
@@ -147,7 +150,7 @@ char* receiveMessage(int socketfd, size_t bufferSize) {
         return NULL;
     }
 
-    ssize_t bytesRead = recv(socketfd, buffer, bufferSize - 1, 0);
+    int bytesRead = recv(socketfd, buffer, (int)(bufferSize - 1), 0);
     if (bytesRead < 0) {
         perror("recv failed");
         free(buffer);
@@ -212,7 +215,7 @@ void* receiveAndPrintIncomingData(void* arg) {
         }
     }
     closeSocket(clientSocket->clientSocketfd);
-    shutdown(clientSocket->clientSocketfd, SHUT_RDWR);
+    shutdown(clientSocket->clientSocketfd, SD_BOTH);
 }
 
 void receiveDestinationMessage(struct AcceptedSocket *clientSocket, char *buffer){
@@ -290,9 +293,9 @@ void acceptIncomingConnectionsThreading(int serversocketfd) {
 }
 
 void receiveAndPrintIncomingDataThreading(struct AcceptedSocket* acceptedSocket) {
-    pthread_t threadId;
-    pthread_create(&threadId, NULL, receiveAndPrintIncomingData, acceptedSocket);
-    pthread_detach(threadId);
+    platform_thread_t threadId;
+    platform_thread_create(&threadId, receiveAndPrintIncomingData, acceptedSocket);
+    platform_thread_detach(threadId);
 }
 
 MYSQL* connectToDatabase() {

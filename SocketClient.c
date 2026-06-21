@@ -1,5 +1,5 @@
 #include "SocketUtil.h"
-#include <pthread.h>
+
 
 void sendingMessagesToServer(int socketfd);
 
@@ -24,6 +24,9 @@ char* receiveMessage(int socketfd, size_t bufferSize);
 
 int main() {
 
+    // Initialize Winsock
+    platform_init();
+
     // Create a socket
     int socketfd = createTCPIPv4Socket();
     // Define server address
@@ -40,6 +43,7 @@ int main() {
     free(destination);
     closeSocket(socketfd);
     freeAddress(address);
+    platform_cleanup();
 
     return 0;
 }
@@ -75,7 +79,7 @@ bool messagingWithUsername(int socketfd) {
     } else {
         printf("Enter the destination username (or 'exit' to quit): ");
         exit = preparingAndSendingMessage(socketfd, ">");
-        sleep(1);
+        Sleep(1000);
         return exit;
     }
 }
@@ -85,7 +89,7 @@ bool preparingAndSendingMessage(int socketfd, char* prefix)
     bool exit = 0;
     char *line = NULL;
     size_t lineSize = 0;
-    ssize_t charCount = getline(&line, &lineSize, stdin);
+    ssize_t charCount = portable_getline(&line, &lineSize, stdin);
     if (charCount < 0)
     {
         perror("getline failed");
@@ -104,7 +108,7 @@ bool preparingAndSendingMessage(int socketfd, char* prefix)
 
     printf("user line is %s.\n", messageLine);
 
-    ssize_t bytesSent = send(socketfd, messageLine, charCount + strlen(prefix) + 1, 0);
+    ssize_t bytesSent = send(socketfd, messageLine, (int)(charCount + strlen(prefix) + 1), 0);
     if (bytesSent < 0)
     {
         perror("send failed");
@@ -123,7 +127,7 @@ bool checkingUsername(int socketfd) {
     // The symbol is @
     printf("Input username:");
     bool exit = preparingAndSendingMessage(socketfd, "@");
-    sleep(1);    
+    Sleep(1000);    
     return exit;
 }
 
@@ -184,9 +188,9 @@ void receivingUsernameMessage(char *buffer) {
 }
 
 void startListeningMessagesAndPrintMessagesThread(int socketfd) {
-    pthread_t id;
+    platform_thread_t id;
 //    printf("Start Listening!\n");
-    pthread_create(&id, NULL, startListeningMessagesAndPrintMessages,&socketfd);
+    platform_thread_create(&id, startListeningMessagesAndPrintMessages,&socketfd);
 }
 
 char* receiveMessage(int socketfd, size_t bufferSize) {
@@ -196,13 +200,13 @@ char* receiveMessage(int socketfd, size_t bufferSize) {
         return NULL;
     }
 
-    ssize_t bytesRead = recv(socketfd, buffer, bufferSize - 1, 0);
+    int bytesRead = recv(socketfd, buffer, (int)(bufferSize - 1), 0);
     if (bytesRead < 0) {
         perror("recv failed");
         free(buffer);
         return NULL;
     }
 
-    buffer[bytesRead] = '\0'; // Null-terminate the received message
+    buffer[bytesRead] = '\0';
     return buffer;
 }
